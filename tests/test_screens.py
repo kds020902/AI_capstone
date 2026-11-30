@@ -161,3 +161,14 @@ def test_flash_messages_are_cleared_even_if_showing_fails(monkeypatch):
         raise TypeError("표시 실패")
     left, error = _render_direct_add_flash(monkeypatch, broken)
     assert error is not None and left == []
+
+
+def test_later_line_only_when_evening_is_clearly_colder():
+    """결과 위 '저녁: 체감 ○℃ (지금보다 ○℃ 낮음)' 줄은 추천 규칙이 저녁 대비를 안내하는 기준(3℃ 이상 추움)일 때만."""
+    from core.recommender import LATER_DROP
+    from screens.recommend import later_drop
+    ctx = {"t_env": 10.0, "later": {"t_env": 10.0 - LATER_DROP, "label": "22시"}}
+    assert later_drop(ctx) == LATER_DROP
+    assert later_drop({"t_env": 10.0, "later": {"t_env": 11.0, "label": "22시"}}) is None      # 저녁이 더 따뜻함
+    assert later_drop({"t_env": 10.0, "later": {"t_env": 8.0, "label": "22시"}}) is None       # 2℃만 추움
+    assert later_drop({"t_env": 10.0, "later": None}) is None

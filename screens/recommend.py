@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from core import weather
-from core.recommender import explain_score_breakdown, recommend
+from core.recommender import LATER_DROP, explain_score_breakdown, recommend
 from core.taxonomy import MAIN_CATEGORIES, PURPOSES
 from core.weather import CITY_PRESETS, RETURN_HOURS, coldest_until
 from screens.common import THERMAL_FEEDBACK, go_to_page
@@ -299,9 +299,19 @@ def _context_caption(ctx):
         adj = ", ".join(f"{label} {delta:+.1f}℃" for label, delta in ctx["adjustments"])
         line += f" · 두께는 {adj}를 반영해 {ctx['t_pref']:.1f}℃에 맞춰 골라요"
     st.markdown(line)
-    if ctx.get("later"):
+    drop = later_drop(ctx)
+    if drop is not None:
         lt = ctx["later"]
-        st.caption(f"{lt['label']}: 체감 {lt['t_env']:.1f}℃ (지금보다 {ctx['t_env'] - lt['t_env']:.1f}℃ 낮음)")
+        st.caption(f"{lt['label']}: 체감 {lt['t_env']:.1f}℃ (지금보다 {drop:.1f}℃ 낮음)")
+
+
+def later_drop(ctx):
+    """저녁(귀가 전 가장 추운 때)이 지금보다 몇 ℃ 추운지. 추천 규칙이 저녁 대비를 안내하는 기준(LATER_DROP 이상)일 때만,
+    아니면 None (저녁이 비슷하거나 더 따뜻할 때 '지금보다 -0.1℃ 낮음' 같은 줄을 보이지 않게)."""
+    lt = ctx.get("later")
+    if not lt or ctx["t_env"] - lt["t_env"] < LATER_DROP:
+        return None
+    return ctx["t_env"] - lt["t_env"]
 
 
 def split_later_reason(reasons, later):
