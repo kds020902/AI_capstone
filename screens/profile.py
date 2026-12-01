@@ -46,3 +46,18 @@ def render(app):
                 app.store.update_user(user["id"], gender2, cold2, heat2)
                 st.success("저장했습니다.")
                 st.rerun()
+        _my_logs(app, user)
+
+
+def _my_logs(app, user):
+    """내 추천 기록 (내 것만, 예전 KPI 화면에 있던 표·CSV)."""
+    st.divider()
+    st.subheader("내 추천 기록", help="추천을 받을 때마다 남는 기록이에요. 내 계정의 기록만 보여요.")
+    logs = app.store.export_user_logs(user["id"])
+    if logs.empty:
+        st.caption("아직 추천 기록이 없어요.")
+        return
+    st.download_button("추천 로그 CSV", logs.to_csv(index=False).encode("utf-8-sig"),
+                       f"user_{user['id']}_logs.csv", "text/csv")
+    with st.expander(f"기록 보기 ({len(logs)}줄)"):
+        st.dataframe(logs, width="stretch", hide_index=True)

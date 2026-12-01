@@ -669,3 +669,37 @@ def test_same_new_request_id_saved_at_once_fails_one_and_retry_recovers(conn, us
     assert again == first["ids"] and kept == []
     with As(conn, a) as s:
         assert s.q("select id, name from wardrobe_items where request_id = %s", (req,)) == [(first["ids"][0], "재시도")]
+
+
+def test_admin_table_hidden_and_admin_kpi_only_for_admins(conn, users):
+    """관리자 표(app_admins)는 앱이 읽지도 쓰지도 못하고, 전체 합계 함수(admin_kpi)는 관리자로 정한 계정만 부를 수 있다.
+    합계에는 개인별 기록이 없다 (숫자만)."""
+    a, b = users
+    with As(conn, a) as s:
+        s.q(*_item(a))
+    before = conn.execute("select count(*) from public.wardrobe_items where deleted = 0").fetchone()[0]
+    with As(conn, a) as s:
+        assert s.q("select public.is_admin()") == [(False,)]
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):          # 일반 계정은 거부
+            s.q("select public.admin_kpi()")
+    for sql in ("select * from public.app_admins", "insert into public.app_admins(user_id) values (%s)"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):          # 표 자체를 못 만진다 (스스로 관리자 되기 불가)
+            with As(conn, b) as s:
+                s.q(sql, (b,) if "%s" in sql else ())
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):              # 로그인 안 한 사람도 거부
+        with conn.transaction():
+            conn.execute("set local role anon")
+            conn.execute("select public.admin_kpi()")
+    conn.execute("insert into public.app_admins(user_id) values (%s)", (b,))  # SQL 편집기(관리 권한)에서 정함
+    try:
+        with As(conn, b) as s:
+            assert s.q("select public.is_admin()") == [(True,)]
+            k = s.q("select public.admin_kpi()")[0][0]
+        assert set(k) == {"users", "sessions", "accepted_sessions", "saved_outfits", "likes", "dislikes",
+                          "wardrobe_items"}
+        assert k["wardrobe_items"] == before >= 1                         # 다른 사용자(a)의 옷까지 센 전체 합계
+        with As(conn, a) as s:                                            # a 는 여전히 거부
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                s.q("select public.admin_kpi()")
+    finally:
+        conn.execute("delete from public.app_admins where user_id = %s", (b,))

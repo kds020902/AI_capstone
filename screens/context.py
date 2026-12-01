@@ -65,6 +65,22 @@ class App:
             self._run[("user", uid)] = self.store.get_user(uid)
         return self._run[("user", uid)]
 
+    def is_admin(self):
+        """관리자(전체 KPI를 보는 계정)인가. 공개 배포는 DB의 관리자 표로 정하고, 로컬 모드는 사용자가 있으면 누구나.
+        DB 함수가 아직 없거나(schema.sql 적용 전) 실패하면 관리자가 아닌 것으로 본다 (KPI가 열리지 않는 쪽으로).
+        세션에 한 번만 묻고 기억한다 (화면을 다시 그릴 때마다 DB에 묻지 않게). 관리자로 새로 정한 계정은 다시 로그인하면 반영된다."""
+        uid = st.session_state.user_id
+        if not uid:
+            return False
+        cached = st.session_state.get("admin_check")
+        if not cached or cached[0] != uid:
+            try:
+                ok = bool(self.store.is_admin(uid))
+            except Exception:
+                ok = False
+            st.session_state.admin_check = cached = (uid, ok)
+        return cached[1]
+
     def need_user(self):
         """사용자가 없으면 어디서 만드는지 안내하고 화면을 멈춘다."""
         user = self.current_user()

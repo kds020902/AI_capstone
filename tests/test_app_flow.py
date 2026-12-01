@@ -35,9 +35,9 @@ def _make_profile_recommend_and_save(at, name):
     assert any("1위" in m.value for m in at.markdown), "추천이 안 나옴"
     next(b for b in at.button if b.label == "이 코디 저장").click().run()
     assert any("코디를 저장했습니다" in s.value for s in at.success)
-    _goto(at, "KPI·데이터")
-    metric = _by_label(at.metric, "추천 세션")
-    assert metric.value == "1"
+    _goto(at, "프로필")                                    # 내 추천 기록 CSV 는 프로필에서 (KPI 는 관리자만)
+    assert any(b.label == "추천 로그 CSV" for b in at.get("download_button"))
+    assert any(e.label.startswith("기록 보기 (") for e in at.expander)
 
 
 def test_local_mode_full_flow(tmp_path, monkeypatch):
@@ -134,8 +134,9 @@ def test_cloud_mode_requires_login_and_keeps_accounts_apart(cloud):
     _button(bt, "저장").click().run()
     _goto(bt, "내 옷장")
     assert any("등록된 의류가 없습니다" in i.value for i in bt.info)
-    _goto(bt, "KPI·데이터")
-    assert _by_label(bt.metric, "추천 세션").value == "0"
+    assert "KPI·데이터" not in bt.sidebar.radio[0].options                # 일반 계정에는 KPI 메뉴가 없다
+    _goto(bt, "프로필")
+    assert any("아직 추천 기록이 없어요" in c.value for c in bt.caption)     # A 의 기록은 안 보인다
     assert len(cloud.rows("wardrobe_items")) == 30 and len(cloud.rows("profiles")) == 2
 
     # 로그아웃하면 다시 로그인 화면
@@ -606,7 +607,8 @@ def test_cloud_wardrobe_rerun_reads_db_twice_and_reuses_photos(cloud, monkeypatc
 def test_screens_without_user_say_where_to_go(tmp_path, monkeypatch):
     """사용자가 없을 때 빈 화면으로 멈추지 않고 프로필로 안내한다."""
     at = _local_app(tmp_path, monkeypatch)
-    for page in ("내 옷장", "오늘의 추천", "사기 전에 맞춰보기", "저장 코디", "KPI·데이터"):
+    assert "KPI·데이터" not in at.sidebar.radio[0].options                # 사용자가 없으면 KPI 메뉴도 없다
+    for page in ("내 옷장", "오늘의 추천", "사기 전에 맞춰보기", "저장 코디"):
         _goto(at, page)
         assert any("프로필에서 사용자를 먼저 만들어 주세요" in i.value for i in at.info), page
         assert not at.exception
@@ -682,3 +684,59 @@ def test_page_numbers_window():
     assert page_numbers(5, 10) == [1, None, 3, 4, 5, 6, 7, None, 10]
     assert page_numbers(10, 10) == [1, None, 8, 9, 10]
     assert page_numbers(3, 4) == [1, 2, 3, 4]
+
+
+
+def test_kpi_menu_only_for_admin_and_shows_totals(cloud):
+    """공개 배포: 일반 계정은 KPI 메뉴가 없고, 관리자로 정한 계정(app_admins)은 전체 사용자 합계를 본다."""
+    at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    _signup(at, "user@example.com")
+    _make_profile_recommend_and_save(at, "U")
+    assert "KPI·데이터" not in at.sidebar.radio[0].options
+    admin = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    _signup(admin, "admin@example.com")
+    assert "KPI·데이터" not in admin.sidebar.radio[0].options              # 정하기 전에는 관리자도 일반 계정
+    cloud.admins.add(cloud.users["admin@example.com"]["id"])              # SQL 편집기에서 관리자로 정함
+    admin = AppTest.from_file(APP, default_timeout=TIMEOUT).run()          # 다시 로그인하면 반영
+    admin.text_input(key="login_email").input("admin@example.com")
+    admin.text_input(key="login_pw").input("secret123")
+    _button(admin, "로그인").click().run()
+    _goto(admin, "KPI·데이터")
+    assert not admin.exception
+    assert _by_label(admin.metric, "추천 세션").value == "1" and _by_label(admin.metric, "Top 3 수용률").value == "100.0%"
+    assert _by_label(admin.metric, "사용자").value == "1"                  # 관리자는 프로필을 안 만들어 1명
+    assert not admin.get("download_button") and not admin.dataframe        # 개인별 기록·CSV 는 없다
+
+
+def test_admin_kpi_same_in_both_stores_and_refused_for_others(tmp_path, monkeypatch):
+    """관리자 합계는 두 저장소가 같은 정의로 세고, Supabase 판은 관리자가 아니면 DB 함수가 거부한다."""
+    from core.cloud_store import CloudStore
+    from tests.fake_supabase import FakeAPIError, FakeBackend, signed_in_client
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "k.sqlite3")
+    db.init_db()
+    backend = FakeBackend()
+    stores = []
+    for i, name in enumerate(("가", "나")):
+        c = signed_in_client(backend, f"{i}@example.com")
+        cs = CloudStore(c, c.uid)
+        cs.create_user(name, "male", 0, 0)
+        lid = db.create_user(name, "male", 0, 0)
+        stores.append(((db, lid), (cs, c.uid)))
+    for (lite, lid), (cs, cid) in stores[:1]:
+        for store, uid in ((lite, lid), (cs, cid)):
+            store.add_starter_wardrobe(uid)
+            sid = store.create_recommendation_session(uid, "등교", 12, 11, 60, 0, False, 8, "manual")
+            r = {"score": 0.9, "pieces": [{"id": 1, "name": "셔츠"}], "reasons": ["이유"], "components": {}}
+            rid = store.save_recommendation(sid, 1, r)
+            store.save_outfit(uid, rid)
+            store.upsert_feedback(uid, rid, rating="like")
+            store.create_recommendation_session(uid, "운동", 12, 11, 60, 0, False, 8, "manual")
+    (cs0, uid0) = stores[0][1]
+    with pytest.raises(FakeAPIError):                                     # 관리자가 아니면 거부
+        cs0.admin_kpi_stats(uid0)
+    assert cs0.is_admin(uid0) is False and db.is_admin(stores[0][0][1]) is True   # 로컬 모드는 누구나 관리자
+    backend.admins.add(uid0)
+    remote, local = cs0.admin_kpi_stats(uid0), db.admin_kpi_stats(stores[0][0][1])
+    assert remote == local
+    assert local["users"] == 2 and local["sessions"] == 2 and local["accepted_sessions"] == 1
+    assert local["top3_acceptance_rate"] == 0.5 and local["likes"] == 1 and local["wardrobe_items"] == 30

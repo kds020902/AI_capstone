@@ -8,7 +8,7 @@ from datetime import datetime
 import pandas as pd
 
 from core.catalog import starter_for_gender
-from core.rows import candidate_row, wardrobe_row
+from core.rows import admin_kpi_summary, candidate_row, wardrobe_row
 from core.taxonomy import LEGACY_RENAMES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -567,6 +567,27 @@ def user_kpi_stats(user_id):
         "completed_sessions": count_recommendation_sessions(user_id),
         "top3_acceptance_rate": top3_acceptance_rate(user_id),
     }
+
+def is_admin(user_id):
+    """로컬 모드는 로그인이 없는 개발·시연용이라 누구나 관리자 화면(KPI)을 본다."""
+    return True
+
+def admin_kpi_stats(user_id):
+    """전체 사용자 합계 (Supabase 판의 DB 함수 admin_kpi 와 같은 정의)."""
+    with conn() as c:
+        one = lambda sql: c.execute(sql).fetchone()[0]    # noqa: E731
+        return admin_kpi_summary({
+            "users": one("SELECT COUNT(*) FROM users"),
+            "sessions": one("SELECT COUNT(*) FROM recommendation_sessions"),
+            "accepted_sessions": one("""SELECT COUNT(DISTINCT r.session_id) FROM saved_outfits s
+                                        JOIN recommendations r ON r.id=s.recommendation_id
+                                        JOIN recommendation_sessions rs ON rs.id=r.session_id
+                                        WHERE rs.user_id=s.user_id"""),
+            "saved_outfits": one("SELECT COUNT(*) FROM saved_outfits"),
+            "likes": one("SELECT COUNT(*) FROM feedback WHERE rating='like'"),
+            "dislikes": one("SELECT COUNT(*) FROM feedback WHERE rating='dislike'"),
+            "wardrobe_items": one("SELECT COUNT(*) FROM wardrobe_items WHERE deleted=0"),
+        })
 
 def export_user_logs(user_id):
     with conn() as c:

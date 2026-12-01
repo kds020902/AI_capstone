@@ -108,6 +108,7 @@ class FakeBackend:
         self.faults = {}      # 표 쓰기·사진 올리기 실패 주입 (_fault 참고)
         self.after_select = []  # 시험용: 조회 한 번이 끝날 때마다 하나씩 꺼내 실행 (쪽 사이에 행 추가·삭제 흉내)
         self.reverse_returning = False  # 시험용: 넣은 행을 거꾸로 돌려줌 (응답 순서에 기대는 코드가 없는지 확인)
+        self.admins = set()     # 관리자 계정 id (supabase/schema.sql 의 app_admins, SQL 편집기에서 넣는 것을 흉내)
 
     def rows(self, table):
         return self.tables.setdefault(table, [])
@@ -289,6 +290,8 @@ class _RPC:
                                         "p_weather_source", "p_started_at", "p_results"},
         "export_user_logs": set(),
         "save_wardrobe_items": {"p_rows"},
+        "is_admin": set(),
+        "admin_kpi": set(),
     }
 
     def __init__(self, client, fn, params):
@@ -345,6 +348,26 @@ class _RPC:
                         .eq("id", old[0]["id"]).eq("deleted", 0).is_("edited_at", "null").execute().data)
                 out.append({"req": r["request_id"], "item_id": old[0]["id"], "kept_as_is": not done})
         return out
+
+    def _is_admin(self, p):
+        """관리자 표는 앱이 직접 못 읽는다 (backend.admins 는 SQL 편집기에서 넣은 것을 흉내)."""
+        return self.client.uid in self.client.backend.admins
+
+    def _admin_kpi(self, p):
+        b = self.client.backend
+        if not self._is_admin(p):
+            raise FakeAPIError("관리자만 볼 수 있어요. (42501)")
+        rows = b.tables
+        sessions = {r["id"]: r for r in rows.get("recommendation_sessions", [])}
+        recs = {r["id"]: r for r in rows.get("recommendations", [])}
+        accepted = {recs[s["recommendation_id"]]["session_id"] for s in rows.get("saved_outfits", [])
+                    if s["recommendation_id"] in recs
+                    and sessions[recs[s["recommendation_id"]]["session_id"]]["user_id"] == s["user_id"]}
+        fb = rows.get("feedback", [])
+        return {"users": len(rows.get("profiles", [])), "sessions": len(sessions), "accepted_sessions": len(accepted),
+                "saved_outfits": len(rows.get("saved_outfits", [])),
+                "likes": sum(f.get("rating") == "like" for f in fb), "dislikes": sum(f.get("rating") == "dislike" for f in fb),
+                "wardrobe_items": sum(not w.get("deleted") for w in rows.get("wardrobe_items", []))}
 
     def _export_user_logs(self, p):
         """jsonb 하나(목록)를 돌려주는 함수: PostgREST 는 그 값을 그대로 data 로 준다 (반환 줄 한도 없음)."""

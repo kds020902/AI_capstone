@@ -88,7 +88,11 @@ if st.session_state.active_user_id != st.session_state.user_id:
     st.session_state.ba_flash = []
 
 PAGES = {"홈": home, "프로필": profile, "내 옷장": wardrobe, "오늘의 추천": recommend,
-         "사기 전에 맞춰보기": shopping, "저장 코디": saved, "KPI·데이터": kpi}
+         "사기 전에 맞춰보기": shopping, "저장 코디": saved}
+if app.is_admin():                     # KPI(전체 합계)는 관리자 계정에만 보인다 (로컬 모드는 누구나)
+    PAGES["KPI·데이터"] = kpi
+if st.session_state.get(NAV_KEY) not in PAGES:   # 관리자가 아니게 됐거나 로그아웃 뒤: 없는 메뉴에 머물지 않게
+    st.session_state.pop(NAV_KEY, None)
 page = st.sidebar.radio("메뉴", list(PAGES), key=NAV_KEY)   # 화면 안 버튼이 key로 메뉴를 바꿀 수 있게
 st.sidebar.divider()
 st.sidebar.caption(f"의류 분류: {model_status()['classifier']}")

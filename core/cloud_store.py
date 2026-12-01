@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from core.catalog import starter_for_gender
-from core.rows import candidate_row, wardrobe_row
+from core.rows import admin_kpi_summary, candidate_row, wardrobe_row
 
 KST = timezone(timedelta(hours=9))
 PAGE = 1000          # 한 번에 받을 줄 수 (Supabase 기본 반환 한도). 서버 한도가 더 작아도 전체 줄 수만큼 이어 받는다
@@ -340,6 +340,16 @@ class CloudStore:
         k = self._kpi()
         return {"completed_sessions": k["sessions"],
                 "top3_acceptance_rate": k["accepted_sessions"] / k["sessions"] if k["sessions"] else None}
+
+    def is_admin(self, user_id):
+        """관리자 표(app_admins)에 내 계정이 있는지. 표는 직접 못 읽고 DB 함수로만 묻는다."""
+        self._own(user_id)
+        return bool(self.client.rpc("is_admin", {}).execute().data)
+
+    def admin_kpi_stats(self, user_id):
+        """전체 사용자 합계 숫자 (관리자가 아니면 DB 함수가 거부한다)."""
+        self._own(user_id)
+        return admin_kpi_summary(self.client.rpc("admin_kpi", {}).execute().data or {})
 
     def export_user_logs(self, user_id):
         """SQLite 판과 같은 열·순서 (세션 최신순, 순위순, 추천이 없는 세션도 한 줄). DB 함수 한 번이 JSON 하나로 돌려줘서

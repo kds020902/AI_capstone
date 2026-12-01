@@ -347,6 +347,52 @@ revoke all on public.saved_outfit_rows, public.disliked_outfit_rows, public.reco
 grant select on public.saved_outfit_rows, public.disliked_outfit_rows, public.recommendation_log_rows,
     public.kpi_rows to authenticated;
 
+-- ------------------------------------------------------------ 관리자 (전체 KPI 합계만 보는 계정)
+-- 관리자는 앱에서 보통 계정으로 가입한 뒤, Supabase SQL 편집기에서 그 계정 id 를 넣어 정한다 (DEPLOY.md 1-6):
+--   insert into public.app_admins (user_id) select id from auth.users where email = '관리자 이메일' on conflict do nothing;
+-- 이메일 인증을 꺼 두어 이메일로 정하면 누가 먼저 그 이메일로 가입할 수 있으므로, 이미 가입한 계정의 id 로 정한다.
+create table if not exists public.app_admins (
+    user_id uuid primary key references auth.users(id) on delete cascade,
+    added_at timestamptz not null default now()
+);
+alter table public.app_admins enable row level security;
+-- 정책이 없어 앱(anon·authenticated)은 이 표를 읽지도 쓰지도 못한다. 아래 함수로만 '나는 관리자인가'를 묻는다.
+revoke all on public.app_admins from anon, authenticated;
+
+create or replace function public.is_admin()
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+    select exists (select 1 from public.app_admins a where a.user_id = (select auth.uid()))
+$$;
+
+-- 전체 사용자 합계 숫자만 (개인별 기록은 돌려주지 않는다). 관리자가 아니면 거부.
+-- 수용 세션은 kpi_rows 와 같은 정의: 그 세션의 사용자가 그 세션의 추천을 1개 이상 저장한 세션.
+create or replace function public.admin_kpi()
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+    if not public.is_admin() then
+        raise exception '관리자만 볼 수 있어요.' using errcode = '42501';
+    end if;
+    return jsonb_build_object(
+        'users', (select count(*) from public.profiles),
+        'sessions', (select count(*) from public.recommendation_sessions),
+        'accepted_sessions', (select count(distinct r.session_id)
+                                from public.saved_outfits s
+                                join public.recommendations r on r.id = s.recommendation_id
+                                join public.recommendation_sessions rs on rs.id = r.session_id
+                               where rs.user_id = s.user_id),
+        'saved_outfits', (select count(*) from public.saved_outfits),
+        'likes', (select count(*) from public.feedback where rating = 'like'),
+        'dislikes', (select count(*) from public.feedback where rating = 'dislike'),
+        'wardrobe_items', (select count(*) from public.wardrobe_items where deleted = 0));
+end
+$$;
+revoke execute on function public.is_admin(), public.admin_kpi() from public, anon;
+grant execute on function public.is_admin(), public.admin_kpi() to authenticated;
+
 -- ------------------------------------------------------------ 사진 저장소 (비공개 버킷)
 -- 경로는 "<사용자 id>/<파일 이름>". 첫 폴더가 내 id인 파일만 읽고 쓸 수 있다.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

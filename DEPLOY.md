@@ -37,6 +37,20 @@ PC나 Colab을 켜 두지 않아도 되는 무료 서비스만 씁니다. 비용
      2. 앱이 다시 켜지면 로그인·옷 목록이 되는지 확인 (Logs 에 예전 키 경고가 없어야 함)
      3. 그다음 Supabase **Settings → API Keys** 에서 예전 키(legacy anon·service_role)를 끕니다
 
+5. **관리자 계정 정하기 (KPI 화면)** — KPI(전체 사용자 합계)는 관리자로 정한 계정에만 보입니다 (2026-12-01).
+   1. 위 2번의 `schema.sql` 을 다시 **Run** 합니다 (관리자 표 `app_admins`, 함수 `is_admin`·`admin_kpi` 가 생김).
+   2. 배포 앱의 **회원가입**에서 관리자로 쓸 계정을 보통 계정처럼 만듭니다. 이메일은 형식이 맞아야 하고(예: `testdb@test.com`), 비밀번호는 남이 짐작할 수 없게 정합니다. 비밀번호를 저장소·문서·대화에 적지 않습니다.
+   3. **SQL Editor** 에서 그 계정을 관리자로 정합니다 (이메일만 바꿔서 실행):
+      ```sql
+      insert into public.app_admins (user_id)
+      select id from auth.users where email = 'testdb@test.com'
+      on conflict do nothing;
+      ```
+      이미 가입한 계정의 id 로 정하므로, 나중에 누가 같은 이메일로 가입을 시도해도 관리자가 되지 않습니다.
+   4. 관리자 계정으로 **다시 로그인**하면 사이드바에 'KPI·데이터'가 보입니다. 일반 계정에는 이 메뉴가 없고, 함수도 거부합니다.
+   - 관리자 해제: `delete from public.app_admins where user_id = (select id from auth.users where email = '...');`
+   - 관리자 화면은 전체 합계 숫자만 보여 주고 개인별 기록은 보여 주지 않습니다. 각 사용자의 추천 기록 CSV 는 본인 프로필 화면에서 받습니다.
+
 ### (선택) 실제 프로젝트 점검
 
 앱에서 시험용 계정 두 개를 가입해 둔 뒤, PC에서:

@@ -23,3 +23,13 @@ def candidate_row(user_id, name, category, subcategory, color, warmth, rain_ok, 
         "ai_subcategory": ai_subcategory, "ai_confidence": ai_confidence, "created_at": created_at,
         "request_id": str(request_id) if request_id else None,
     }
+
+
+ADMIN_KPI_KEYS = ("users", "sessions", "accepted_sessions", "saved_outfits", "likes", "dislikes", "wardrobe_items")
+
+
+def admin_kpi_summary(counts):
+    """관리자 KPI: 전체 합계 숫자 + Top 3 수용률(코디를 1개 이상 저장한 세션 ÷ 전체 세션, 세션이 없으면 None)."""
+    out = {k: int(counts.get(k) or 0) for k in ADMIN_KPI_KEYS}
+    out["top3_acceptance_rate"] = out["accepted_sessions"] / out["sessions"] if out["sessions"] else None
+    return out
