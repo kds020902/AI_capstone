@@ -80,6 +80,7 @@ else:
 
 # 사용자를 바꾸면 이전 사용자의 추천·AI 분류 결과를 비운다 (안 비우면 다른 사람의 추천이 저장될 수 있음)
 if st.session_state.active_user_id != st.session_state.user_id:
+    shopping.switch_candidate_user(st.session_state.active_user_id, st.session_state.user_id)
     st.session_state.active_user_id = st.session_state.user_id
     clear_recommendations()
     st.session_state.ba_cards = []

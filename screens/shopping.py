@@ -110,6 +110,22 @@ def _add_candidate(app, user):
         st.rerun()
 
 
+def switch_candidate_user(previous_id, user_id):
+    """다른 사용자의 사진을 재사용하지 않되, 돌아오면 실패한 저장의 요청 id를 복원한다.
+
+    전환 때 단순히 비우면 응답만 유실된 A의 저장을 A→B→A 뒤 새 요청으로 보내 중복될 수 있다.
+    현재 사용자 상태는 기존 키에, 쉬고 있는 사용자의 미완료 작업만 세션 안 사전에 둔다.
+    """
+    pending = st.session_state.setdefault("cand_tasks", {})
+    request = st.session_state.get("cand_request")
+    photo = st.session_state.get("cand_photo")
+    if previous_id is not None and (request or photo):
+        pending[previous_id] = {"request": request, "photo": photo}
+    task = pending.pop(user_id, {})
+    st.session_state.cand_request = task.get("request")
+    st.session_state.cand_photo = task.get("photo")
+
+
 def _end_candidate_task():
     """구매 후보 등록 작업을 끝낸다: 다음 저장은 새 등록 작업 id·새 사진 이름으로 새 후보가 된다."""
     st.session_state.cand_request = st.session_state.cand_photo = None

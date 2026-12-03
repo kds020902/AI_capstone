@@ -19,7 +19,7 @@ AI_CLOSET_TEST_PG_DSN="postgresql://postgres@127.0.0.1:5432/빈DB" pytest tests/
 SUPABASE_URL=... SUPABASE_KEY=... python scripts/check_supabase.py --email-a 시험1 --email-b 시험2
 ```
 
-## 2. 자동 시험 구성 (pytest 286개)
+## 2. 자동 시험 구성 (pytest 288개)
 
 | 파일 | 개수 | 확인하는 것 |
 |---|---|---|
@@ -44,11 +44,13 @@ SUPABASE_URL=... SUPABASE_KEY=... python scripts/check_supabase.py --email-a 시
 | `test_sanity_grid.py` | 2 | 상식 점검 720가지 조건(목적 4 × 기온 9 × 비 2 × 체질 5 × 성별 2): TOP 3에 말이 안 되는 코디가 없는지, 비 맞는 옷이 비에 약하면 이유 문구에 있는지, 비 오는 날 1위 신발이 비에 약하지 않은지(격식 제외) |
 | `test_storage_contract.py` | 4 | 저장 계약: SQLite(실제 `init_db` 뒤 PRAGMA)와 PostgreSQL(`schema.sql` 적용 뒤 information_schema)의 표마다 열·타입·NOT NULL·기본값 비교, 의도된 차이(사용자 id·요청 id 타입, users↔profiles, PG `recommendations.user_id`)는 이유와 함께 명시하고 목록이 낡으면 실패, `core/rows.py` 열과 가짜 백엔드 기본값이 실제 표와 맞는지, 쓰기 경로 13단계(사진 여러 장 저장·재시도, 한 벌 저장, 정보 수정, 계절, 넣어 두기, 구매 후보·재시도, 샀어요, 추천 한 묶음, 코디 저장, 완료, 피드백·일부 고치기)에 기본값과 다른 값을 넣어 저장된 행과 읽기 함수에서 그대로인지(SQLite / 실제 PostgreSQL, PG 3개는 DSN 없으면 건너뜀) |
 | `test_migrate.py` | 2 | 로컬 데이터 → Supabase 옮기기 |
+| `test_candidate_user_switch.py` | 2 | 로컬 A 저장 응답 유실 → B 저장 → A 재시도: 사진 유/무에서 사용자별 사진 경로와 요청 id 보존, 후보 중복 없음 |
 
 ## 3. 결과 기록
 
 | 날짜 | 시험 | 환경 | 결과 |
 |---|---|---|---|
+| 2026-12-03 | T-27: 로컬 사용자 전환 중 구매 후보 사진·재시도 상태 분리 | Windows, Python 3.13.3, Streamlit 1.65.0, Node 26.13.0, 임시 SQLite·사진 폴더, AppTest | 새 시험 2개(사진 유/무)는 수정 전 B 전환 후 A 요청 id가 남아 실패. 수정 후 A 저장 응답 유실 → B 저장 → A 재시도에서 사용자별 사진 경로 유지·각 후보 1개 확인. 관련 시험 6 통과. `python -X utf8 -m pytest -q -p no:cacheprovider --ignore=tests/test_web_build.py`: 266 통과, 21 건너뜀(PostgreSQL DSN 없음). 기존 CRLF 바이트 비교 실패 1개는 이번 수정 범위 밖으로 명시적으로 제외(전체 통과 아님). ruff F/E9 및 git diff --check 통과. 실제 배포·Supabase 미확인, 커밋·push 안 함. |
 | 2026-12-01 | **KPI를 관리자 전용으로 (전체 합계만), 내 추천 기록 CSV는 프로필로** | Python 3.13 + Streamlit 1.66 + **로컬 PostgreSQL 16.15**(이 개발 환경), Python 3.10 + Streamlit 1.65.0, 가짜 Supabase(AppTest) | pytest **286 통과, 0 건너뜀**(RLS·저장 계약 포함). 새 시험 3개: 실제 PostgreSQL — 일반 계정은 `admin_kpi()` 거부(42501)·`is_admin()` 거짓, `app_admins` 표 읽기·넣기 거부(스스로 관리자 되기 불가), 로그인 안 한 사람 거부, SQL로 정한 관리자만 전체 합계(다른 사용자 옷 포함)를 받음 / 가짜 Supabase 앱 흐름 — 일반 계정은 KPI 메뉴 없음, 관리자로 정한 뒤 다시 로그인하면 메뉴와 합계(세션 1·수용률 100%·사용자 1), 개인별 표·CSV 없음 / 두 저장소의 합계가 같음. 기존 시험의 KPI 확인은 프로필의 '추천 로그 CSV'·'기록 보기'로 바꿈. 1.65에서 화면 시험 33 통과. 확인 못 한 것: 실제 Supabase 적용(사용자가 schema.sql 다시 Run + 관리자 지정 필요), 배포 주소 |
 | 2026-11-30 | **추천 결과 위 '저녁: 지금보다 ○℃ 낮음' 줄은 저녁 대비를 안내할 때만** | 로컬 모드, 가짜 날씨 2가지(저녁이 7℃ 추운 날 / 조금 따뜻한 날), Chromium(Playwright) 1280×800, Streamlit 1.66.0 | 추운 날: '22시: 체감 0.0℃ (지금보다 7.0℃ 낮음)' 보임. 따뜻한 날(예전에는 '지금보다 -0.1℃ 낮음'): 줄 없음. 기준은 추천 규칙의 `LATER_DROP`(3℃)과 같음. 단위 시험 1개 추가, pytest 화면 시험 31 통과, 페이지 오류 0 |
 | 2026-11-26 | **로고 Fit 적용 (사이드바·로그인·홈·웹 체험판·탭 아이콘)** | 로컬 모드 + 공개 배포 모드 로그인 화면(가짜 Supabase 주소), Chromium(Playwright) 1280×800, 밝은·어두운 모드, Streamlit 1.66.0 | 사이드바 맨 위 'AI 옷장' 글자 → 로고(흰 둥근 판이라 어두운 모드에서도 보임), 사이드바를 접으면 정사각형 아이콘, 로그인 화면 제목 → 로고(대체 글 'Fit · AI 옷장'), 브라우저 탭 아이콘 → 로고, 홈 화면 제목 → 로고, 웹 체험판 제목(높이 48px)·탭 아이콘 → 로고(다시 만들기 후 `tests/test_web_build.py` 통과). 페이지 오류 0. pytest 262 통과·20 건너뜀. 확인 못 한 것: 배포 주소·GitHub Pages |
