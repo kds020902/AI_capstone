@@ -85,6 +85,21 @@ def test_sure_when_confident(monkeypatch):
     assert r["sure"] is True and r["confidence"] >= v.SURE_CONFIDENCE and len(r["candidates"]) == 3
 
 
+def test_temperature_scaling_softens_confidence_without_changing_order(monkeypatch):
+    """temperature > 1 이면 순위는 그대로 두고 과신된 확신도만 낮춘다."""
+    torch = pytest.importorskip("torch")
+    model = lambda x: torch.tensor([[3.0, 0.5, 0.0]])  # noqa: E731
+    classes = ["청바지", "반바지", "슬랙스"]
+    monkeypatch.setattr(v, "_MODEL_CACHE", (model, lambda img: torch.zeros(3, 224, 224), classes, "subcategory", 1.0))
+    raw = v.classify_clothing_image(IMG)
+    monkeypatch.setattr(v, "_MODEL_CACHE", (model, lambda img: torch.zeros(3, 224, 224), classes, "subcategory", 3.0))
+    soft = v.classify_clothing_image(IMG)
+    assert raw["subcategory"] == soft["subcategory"] == "청바지"
+    assert [c["subcategory"] for c in raw["candidates"]] == [c["subcategory"] for c in soft["candidates"]]
+    assert raw["confidence"] > soft["confidence"]
+    assert raw["sure"] is True and soft["sure"] is False
+
+
 def test_web_uses_same_confidence_threshold():
     """웹 체험판이 '자동 입력됨 / 후보 중에서 골라 주세요'를 가르는 기준이 앱과 같은지."""
     from scripts.build_web import closet_data

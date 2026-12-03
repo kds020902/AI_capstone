@@ -89,7 +89,10 @@ def _load_local_classifier():
                 std=[0.229, 0.224, 0.225],
             ),
         ])
-        _MODEL_CACHE = (model, transform, classes, checkpoint.get("task", "auto"))
+        temperature = float(checkpoint.get("temperature", 1.0))
+        if not (temperature > 0):
+            temperature = 1.0
+        _MODEL_CACHE = (model, transform, classes, checkpoint.get("task", "auto"), temperature)
         _LOAD_ERROR = None
         return _MODEL_CACHE
     except Exception as e:  # 파일 손상, 다른 구조로 학습한 체크포인트 등
@@ -112,10 +115,11 @@ def classify_clothing_image(image: Image.Image):
 
     try:
         import torch
-        model, transform, classes, task = loaded
+        model, transform, classes, task = loaded[:4]
+        temperature = float(loaded[4]) if len(loaded) > 4 else 1.0
         x = transform(image.convert("RGB")).unsqueeze(0)
         with torch.no_grad():
-            probs = torch.softmax(model(x), dim=1)[0]
+            probs = torch.softmax(model(x) / temperature, dim=1)[0]
 
         # 확률 높은 순 후보 (옛 클래스명이 같은 이름으로 합쳐지면 한 번만)
         candidates = []
