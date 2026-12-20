@@ -4,7 +4,7 @@
    - 배치정규화를 conv 가중치에 합치고, 가중치는 float16 → base64 텍스트(web/model/*.b64.txt)
    - 층 구성은 web/model/closet_effnet_b0.json (web/src/closetnet.js 가 읽어 순수 JS로 계산)
 2) 규칙표·스타터 옷장·가중치를 파이썬 소스(core/)에서 뽑아 페이지에 넣는다 → 앱과 같은 규칙으로 추천
-3) web/src/app_body.html 에 데이터와 JS를 채워 web/index.html 한 파일로 만든다
+3) 새 옷장(index.html)과 기존 화면(classic.html)을 함께 만든다
 
 사용
   python scripts/build_web.py              # 모델 내보내기 + 페이지 조립 (torch 필요)
@@ -129,7 +129,7 @@ def _data_uri(path):
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def assemble(out=WEB / "index.html", body_only=False):
+def assemble_classic(out, body_only=False):
     src = WEB / "src"
     body = (src / "app_body.html").read_text(encoding="utf-8")
     body = (body.replace("__CLOSET_DATA__", json.dumps(closet_data(), ensure_ascii=False))
@@ -145,6 +145,20 @@ def assemble(out=WEB / "index.html", body_only=False):
     print(f"페이지: {shown} ({out.stat().st_size / 1024:.0f}KB)")
 
 
+def assemble(out=WEB / "index.html", body_only=False):
+    if body_only:
+        return assemble_classic(out, body_only=True)
+    src = WEB / "src"
+    html = (src / "app.html").read_text(encoding="utf-8")
+    html = html.replace("__CLOSET_DATA__", json.dumps(closet_data(), ensure_ascii=False))
+    for key, name in (("STYLE", "style.css"), ("ENGINE", "closet.js"), ("THEMES", "themes.js"),
+                      ("GARMENTS", "garments.js"), ("LOGIC", "logic.js"), ("UI", "ui.js")):
+        marker = f"__{key}__"
+        assert marker in html, marker
+        html = html.replace(marker, (src / name).read_text(encoding="utf-8"))
+    out.write_text(html, encoding="utf-8", newline="\n")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--skip-model", action="store_true", help="모델은 다시 내보내지 않고 페이지만 조립")
@@ -153,6 +167,7 @@ def main(argv=None):
     if not args.skip_model:
         export_model()
     assemble()
+    assemble_classic(WEB / "classic.html")
     if args.body_only:
         assemble(args.body_only, body_only=True)
 

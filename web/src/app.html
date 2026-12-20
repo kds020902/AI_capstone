@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>FIt 사이버 옷장</title>
+<style>
+__STYLE__
+</style>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<div class="notice">옷장과 기록은 이 브라우저에만 저장돼요. · <a href="classic.html">이전 버전 열기</a></div>
+<div class="notice" role="alert" id="storage-warning" hidden>저장하지 못했어요. 새로고침하면 변경 사항이 사라져요. 브라우저 저장 공간과 권한을 확인해 주세요.</div>
+<header class="top">
+  <button class="brand" type="button" data-go="closet" aria-label="FIt 내 옷장으로"><b>FIt</b><span>사이버 옷장</span></button>
+  <nav class="nav" id="nav" aria-label="메뉴"></nav>
+  <button class="wx" type="button" id="wx-btn" aria-expanded="false" aria-controls="wx-panel"></button>
+  <section class="wx-panel" id="wx-panel" aria-label="오늘 날씨와 외출 목적" hidden></section>
+</header>
+<main id="main" tabindex="-1"></main>
+<div class="sheet-back" id="sheet-back" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden></aside>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="application/json" id="closet-data">__CLOSET_DATA__</script>
+<script>
+// 추천 엔진
+__ENGINE__
+</script>
+<script>
+__THEMES__
+</script>
+<script>
+__GARMENTS__
+</script>
+<script>
+__LOGIC__
+</script>
+<script>
+__UI__
+</script>
+</body>
+</html>

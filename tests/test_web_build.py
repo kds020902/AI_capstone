@@ -13,3 +13,10 @@ def test_web_index_is_rebuilt_from_current_sources(tmp_path):
     assemble(out)
     same = out.read_bytes() == (ROOT / "web" / "index.html").read_bytes()
     assert same, "web/index.html 이 지금 소스로 만든 것과 달라요: python scripts/build_web.py --skip-model"
+
+
+def test_classic_web_build(tmp_path):
+    from scripts.build_web import assemble_classic
+    out = tmp_path / "classic.html"
+    assemble_classic(out)
+    assert out.read_bytes() == (ROOT / "web" / out.name).read_bytes()
