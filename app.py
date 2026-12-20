@@ -4,26 +4,66 @@ Streamlit은 버튼을 누를 때마다 이 파일을 처음부터 다시 실행
 그번에만 쓰는 캐시)을 새로 만들어 화면에 넘긴다 (screens/context.py).
 """
 import sys
+import threading
 from pathlib import Path
 
 import streamlit as st
 
-from core import db
-from core.config import SettingsError, cloud_settings, get_setting
-from core.media import LocalMedia
-from core.vision import model_status
-
 ROOT = Path(__file__).resolve().parent
-# 옛 화면으로 되돌리기 (DEPLOY.md): 설정 UI_VERSION 이 "old" 면 옷장 중심 개편 전의 화면 묶음(OLD_COSET/streamlit/screens)을 쓴다.
-# screens 를 처음 불러오기 전에 정해야 해서 여기서 경로를 앞에 넣는다. 저장소·추천 규칙(core/)은 두 화면이 같이 쓴다.
-OLD_UI = (get_setting("UI_VERSION") or "").strip().lower() == "old"
-if OLD_UI and str(ROOT / "OLD_COSET" / "streamlit") not in sys.path:
-    sys.path.insert(0, str(ROOT / "OLD_COSET" / "streamlit"))
+OLD_SCREENS = str(ROOT / "OLD_COSET" / "streamlit")      # 옷장 중심 개편 전의 화면 묶음 (screens/ 와 같은 이름의 패키지)
 
-from screens import home, kpi, profile, recommend, saved, shopping, wardrobe  # noqa: E402
-from screens.common import APP_NAME, LOGO, LOGO_ICON, NAV_KEY, gender_ko  # noqa: E402
-from screens.context import App, clear_recommendations  # noqa: E402
-from screens.login import cloud_login_gate  # noqa: E402
+
+def _source_stamp():
+    """core·screens 소스 파일의 (경로, 고친 시각, 크기) 묶음. 파일이 하나라도 바뀌면 값이 달라진다."""
+    files = (p for folder in ("core", "screens", "OLD_COSET/streamlit/screens") for p in (ROOT / folder).glob("*.py"))
+    return tuple(sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files))
+
+
+def _forget(*packages):
+    """이미 불러온 모듈을 잊게 해서, 아래 import 가 지금 파일로 다시 불러오게 한다."""
+    for name in [m for m in sys.modules if m.split(".")[0] in packages]:
+        del sys.modules[name]
+
+
+# 배포 서버(Streamlit Community Cloud)는 새 커밋을 받으면 프로세스를 다시 시작하지 않고 파일만 바꾼 채 이 파일을 다시 실행한다.
+# 이미 불러온 core·screens 모듈은 옛 코드로 남아서, 새 화면(screens/board.py)이 옛 screens/common.py 를 불러
+# 로그인 직후 ImportError 가 났다 (2026-12-20). 그래서 ① 소스가 바뀌었으면 다시 불러오고 ② 그래도 import 가 어긋나면
+# 한 번 비우고 다시 불러온다. 여러 접속이 동시에 다시 불러오지 않게 프로세스에 하나뿐인 잠금을 sys 에 둔다.
+with sys.__dict__.setdefault("_fit_import_lock", threading.RLock()):
+    _stamp = _source_stamp()
+    if getattr(sys, "_fit_source_stamp", _stamp) != _stamp:
+        _forget("core", "screens")
+    sys._fit_source_stamp = _stamp
+
+    from core.config import get_setting
+
+    # 옛 화면으로 되돌리기 (DEPLOY.md 3-1): 설정 UI_VERSION 이 "old" 면 옛 화면 묶음을 쓴다. 저장소·추천 규칙(core/)은 같이 쓴다.
+    # 경로를 screens 를 불러오기 전에 맞추고, 실행 중에 설정이 바뀌었으면 불러온 화면도 바꾼다.
+    OLD_UI = (get_setting("UI_VERSION") or "").strip().lower() == "old"
+    if OLD_UI != (OLD_SCREENS in sys.path):
+        if OLD_UI:
+            sys.path.insert(0, OLD_SCREENS)
+        else:
+            sys.path.remove(OLD_SCREENS)
+        _forget("screens")
+
+    for _attempt in (1, 2):
+        try:
+            from core import db
+            from core.config import SettingsError, cloud_settings
+            from core.media import LocalMedia
+            from core.vision import model_status
+            from screens import home, kpi, profile, recommend, saved, shopping, wardrobe
+            from screens.common import APP_NAME, LOGO, LOGO_ICON, NAV_KEY, gender_ko
+            from screens.context import App, clear_recommendations
+            from screens.login import cloud_login_gate
+            if not OLD_UI:
+                from screens import board
+            break
+        except ImportError:
+            if _attempt == 2:
+                raise
+            _forget("core", "screens")
 
 UPLOAD_DIR = ROOT / "data" / "uploads"
 
@@ -99,7 +139,6 @@ if OLD_UI:
     PAGES = {"홈": home, "프로필": profile, "내 옷장": wardrobe, "오늘의 추천": recommend,
              "사기 전에 맞춰보기": shopping, "저장 코디": saved}
 else:                                  # 옷장이 첫 화면. 코디 보드·추천·구매 판정·저장 코디가 옷장 다음에 온다
-    from screens import board
     PAGES = {"내 옷장": wardrobe, "코디 보드": board, "오늘의 추천": recommend, "사기 전에 맞춰보기": shopping,
              "저장 코디": saved, "프로필": profile, "이용 안내": home}
     if NAV_KEY not in st.session_state:     # 처음 들어오면 옷장으로, 아직 프로필이 없으면 프로필부터

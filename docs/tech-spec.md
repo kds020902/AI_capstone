@@ -41,7 +41,7 @@
 
 | 경로 | 역할 |
 |---|---|
-| `app.py` | 설정 읽기, 저장소 선택(로컬/클라우드), 사이드바, 메뉴 → 화면 연결 (약 100줄) |
+| `app.py` | 설정 읽기, 저장소 선택(로컬/클라우드), 사이드바, 메뉴 → 화면 연결. 맨 위에서 `core`·`screens` 소스가 바뀌었는지 보고 바뀌었으면 다시 불러옴 (배포 서버는 새 커밋을 받아도 프로세스를 다시 시작하지 않아 옛 모듈이 남음), `UI_VERSION`에 맞는 화면 묶음 선택 |
 | `screens/context.py` | 한 번 그릴 때 쓰는 `App`: 저장소·사진 저장소·설정, 그번에만 쓰는 캐시(사용자 1번·옷장 1번 읽기), 목록용 작은 사진. 저장소를 감싸 옷장·체질을 바꾸는 함수(`WARDROBE_CHANGES`)를 부르면 성공·실패와 상관없이 지난 추천을 비운다(실패·응답 유실로 실제로 바뀌었는지 모를 때도). 세션마다 다른 값은 모듈 전역에 두지 않는다 (사용자끼리 섞임 방지) |
 | `screens/*.py` | 화면마다 하나: `login`, `home`(메뉴 이름 '이용 안내'), `profile`, `wardrobe`, `direct_add`, `board`(코디 보드), `recommend`, `shopping`, `saved`, `kpi`, 공통 위젯 `common` (한번 입어보기 탭 내용과 사진으로 고르는 창 `tryon_picker`(확정 선택은 세션 `tryon_pick_<옷 목록 해시>`, 창 안의 임시 선택은 `tryon_draft`, 정사각형 작은 사진은 `core/media.square_jpeg`)·정보 수정 창·AI 후보 고르기, 다른 메뉴로 보내는 버튼 `go_to_page`(사이드바 메뉴 key `nav_page`), 알림 `toast`: `duration` 인자가 없는 Streamlit에서는 생략). 글자 크기·여백·버튼·안내 상자·색 기준은 `docs/ui-guide.md`, 테마 색은 `.streamlit/config.toml`(밝은·어두운 모드), 로고는 `assets/fit_logo.png`(사이드바 `st.logo`·로그인 화면)·`assets/fit_icon.png`(탭 아이콘·접힌 사이드바) |
 | `core/config.py` | 설정 읽기(환경 변수 → Streamlit Secrets), 서비스 키 거부, 반쪽 설정(URL·키 중 하나만)·Secrets 형식 오류는 로컬 모드로 넘어가지 않고 멈춤(문구에 설정값 없음). '파일 없음'은 새 Streamlit은 `error_id`로만, 옛 Streamlit(1.40~)은 `FileNotFoundError` + 알려진 문구 시작으로만 판단. 옛 Streamlit이 읽기 실패를 화면에 먼저 띄우는 오류 원문(설정값이 섞일 수 있음)은 읽는 동안만 끔, Supabase 주소 정리 |

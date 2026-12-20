@@ -235,6 +235,59 @@ print(json.dumps({{"pages": pages, "labels": labels, "error": bool(at.exception)
     assert "정보 수정" in got["labels"] and "이 옷으로 코디" not in got["labels"]
 
 
+def test_running_server_picks_up_new_code_and_screen_switch(tmp_path):
+    """배포 서버처럼 프로세스는 그대로 두고 파일·설정만 바꿔도 새 코드로 돈다 (2026-12-20 배포에서 로그인 뒤 ImportError).
+    ① 소스 파일이 바뀌면 다시 불러옴 ② 옛 모듈이 남아 import 가 어긋나면 비우고 다시 불러옴 ③ UI_VERSION 을 실행 중에 바꿔도 화면이 바뀜."""
+    import shutil
+    site = tmp_path / "site"
+    for name in ("app.py", "core", "screens", "assets", "data", "OLD_COSET/streamlit"):
+        src, dst = ROOT / name, site / name
+        if src.is_dir():
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.sqlite3", "uploads"))
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+    code = f"""
+import json, os, sys
+site = __import__("pathlib").Path({str(site)!r})
+sys.path.insert(0, str(site))
+from streamlit.testing.v1 import AppTest
+def run():
+    at = AppTest.from_file(str(site / "app.py"), default_timeout={TIMEOUT}).run()
+    return [str(e.value)[:200] for e in at.exception], (list(at.sidebar.radio[0].options) if at.sidebar.radio else [])
+out = {{"first": run()}}
+# ① 소스가 바뀜: 새 화면 파일이 공통 모듈의 새 이름을 쓴다 (다시 불러오지 않으면 옛 모듈에 그 이름이 없음)
+with open(site / "screens" / "common.py", "a", encoding="utf-8") as f:
+    f.write("\\nNEW_AFTER_DEPLOY = '바뀐 코드'\\n")
+with open(site / "screens" / "board.py", "a", encoding="utf-8") as f:
+    f.write("\\nfrom screens.common import NEW_AFTER_DEPLOY  # noqa: E402\\n")
+out["changed"] = run()
+out["reloaded"] = getattr(sys.modules["screens.board"], "NEW_AFTER_DEPLOY", None)
+# ② 기록 없이 옛 모듈만 남은 프로세스 (이 수정 전의 app.py 로 돌던 서버가 새 app.py 를 받은 순간)
+del sys._fit_source_stamp
+del sys.modules["screens.common"].BOARD_PENDING
+del sys.modules["screens.board"]
+out["stale"] = run()
+# ③ 실행 중에 옛 화면으로, 다시 새 화면으로
+os.environ["UI_VERSION"] = "old"
+out["old"] = run()
+del os.environ["UI_VERSION"]
+out["new"] = run()
+print(json.dumps(out, ensure_ascii=True))
+"""
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    for name in ("SUPABASE_URL", "SUPABASE_KEY", "UI_VERSION"):
+        env.pop(name, None)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=str(tmp_path), timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    got = json.loads(done.stdout.strip().splitlines()[-1])
+    for step in ("first", "changed", "stale", "old", "new"):
+        assert got[step][0] == [], (step, got[step][0])
+    assert got["reloaded"] == "바뀐 코드"
+    assert "코디 보드" in got["first"][1] and "코디 보드" in got["stale"][1] and "코디 보드" in got["new"][1]
+    assert got["old"][1][0] == "홈" and "코디 보드" not in got["old"][1]
+
+
 def test_old_screens_are_the_ones_from_before_the_change():
     """보관한 옛 화면 묶음에는 새 화면 파일이 없고, 옛 화면이 쓰는 저장소 함수는 지금도 있다."""
     old = ROOT / "OLD_COSET" / "streamlit" / "screens"

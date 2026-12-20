@@ -184,5 +184,6 @@ python scripts/migrate_to_supabase.py --user-id 1 --email me@example.com
 | 내 옷장에 '한번 입어보기' 탭이 안 보임 | Secrets 에 `TRYON_SPACE_URL` 이 있는지 (탭에서 고를 수 있는 옷은 상의·하의·원피스·아우터, 신발 미지원) |
 | 가상 착용 창에 "허용하지 않은 주소" | Space 변수 `ALLOWED_GARMENT_HOSTS` 가 내 Supabase 호스트와 같은지 |
 | 앱 안 창에서 카메라가 안 켜짐 | 브라우저가 겹친 창의 카메라를 막을 수 있음 → "새 창에서 열기" 또는 사진 올리기 사용 |
+| 새 커밋을 올린 뒤 로그인하면 `ImportError` (예: `cannot import name … from 'screens.common'`) | 서버가 프로세스를 다시 시작하지 않아 옛 모듈이 남은 것. 2026-12-20부터 `app.py`가 스스로 다시 불러오지만, 그래도 나오면 Streamlit Community Cloud → 앱 → **⋮ → Reboot app** |
 | 화면 개편 뒤 문제가 생겨 예전 화면이 필요함 | Secrets 에 `UI_VERSION = "old"` (3-1) |
 | 앱 설치가 PyTorch 에서 실패 | Advanced settings 의 Python 이 3.11~3.13 인지 (3.12 권장) |
