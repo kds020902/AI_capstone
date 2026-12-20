@@ -56,7 +56,7 @@ def test_js_recommender_matches_python(monkeypatch, tmp_path):
     src = tmp_path / "cases.json"
     src.write_text(json.dumps({"data": closet_data(), "cases": cases}, ensure_ascii=False), encoding="utf-8")
     got = json.loads(subprocess.run([NODE, str(ROOT / "tests/js/recommend.js"), str(src)],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     for case, exp, js in zip(cases, expected, got):
         assert js["entries"] == exp["entries"], case["args"]
         assert js["top"] == exp["top"], case["args"]
@@ -77,7 +77,7 @@ def test_js_eligibility_matches_python(tmp_path):
     src = tmp_path / "elig.json"
     src.write_text(json.dumps({"data": closet_data(), "items": items, "conds": conds}, ensure_ascii=False), encoding="utf-8")
     got = json.loads(subprocess.run([NODE, str(ROOT / "tests/js/eligibility.js"), str(src)],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert got["wet"] == exp["wet"]
     assert got["temps"] == exp["temps"]
     assert got["flags"] == exp["flags"]
@@ -90,7 +90,7 @@ def test_js_seasons_match_python(tmp_path):
     src = tmp_path / "items.json"
     src.write_text(json.dumps({"data": closet_data(), "items": items}, ensure_ascii=False), encoding="utf-8")
     got = json.loads(subprocess.run([NODE, str(ROOT / "tests/js/seasons.js"), str(src)],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     for item, js in zip(items, got["items"]):
         assert js["seasons"] == item_seasons(item) and js["label"] == season_label(item_seasons(item)), item
     assert got["months"] == [current_season(m) for m in range(1, 13)]
@@ -113,7 +113,7 @@ def test_js_shopping_report_matches_python(tmp_path):
     src.write_text(json.dumps({"data": closet_data(), "cases": [{"cand": c, "items": i} for c, i in cases]},
                               ensure_ascii=False), encoding="utf-8")
     got = json.loads(subprocess.run([NODE, str(ROOT / "tests/js/shopping.js"), str(src)],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     for (c, items), js in zip(cases, got):
         r = candidate_report(c, items)
         assert js["verdict"] == list(r["verdict"]) and js["total"] == r["total"], c["name"]
@@ -151,7 +151,7 @@ def test_js_classifier_matches_pytorch(tmp_path):
     src = tmp_path / "x.f32"
     x.numpy().astype("<f4").tofile(src)
     got = json.loads(subprocess.run([NODE, str(ROOT / "tests/js/classify.js"), str(src), str(len(images))],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert got["classes"] == list(ck["classes"]), "web/model 이 models/clothing_classifier.pt 와 다른 모델입니다 (build_web.py 다시 실행)"
     js = torch.tensor(got["logits"])
     assert (js - ref).abs().max() < 0.25  # float16 가중치라 약간의 차이는 있음
