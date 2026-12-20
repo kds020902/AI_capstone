@@ -145,7 +145,7 @@ def _goto(at, page):
 def _start(tmp_path, monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_KEY", raising=False)
-    monkeypatch.delenv("UI_VERSION", raising=False)
+    monkeypatch.setenv("UI_VERSION", "new")
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "board.sqlite3")
     return AppTest.from_file(APP, default_timeout=TIMEOUT).run()
 
@@ -208,8 +208,8 @@ def test_board_and_saved_without_items_say_what_to_do(tmp_path, monkeypatch):
     assert not at.exception and any("아직 옷이 없어요" in i.value for i in at.info)
 
 
-def test_old_screens_come_back_with_one_setting(tmp_path):
-    """설정 UI_VERSION=old 하나로 개편 전 화면(메뉴·옷장 카드)이 그대로 열린다. 화면 묶음이 바뀌므로 새 프로세스에서 본다."""
+def test_default_screens_are_original(tmp_path):
+    """설정 없이 개편 전 화면(메뉴·옷장 카드)이 그대로 열린다. 화면 묶음이 바뀌므로 새 프로세스에서 본다."""
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
@@ -225,7 +225,8 @@ at.sidebar.radio[0].set_value("내 옷장").run()
 labels = sorted({{b.label for b in at.button}})
 print(json.dumps({{"pages": pages, "labels": labels, "error": bool(at.exception)}}, ensure_ascii=True))
 """
-    env = {**os.environ, "UI_VERSION": "old", "PYTHONIOENCODING": "utf-8"}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    env.pop("UI_VERSION", None)
     env.pop("SUPABASE_URL", None), env.pop("SUPABASE_KEY", None)
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=str(tmp_path), timeout=300)
     assert out.returncode == 0, out.stderr[-2000:]
@@ -255,6 +256,7 @@ from streamlit.testing.v1 import AppTest
 def run():
     at = AppTest.from_file(str(site / "app.py"), default_timeout={TIMEOUT}).run()
     return [str(e.value)[:200] for e in at.exception], (list(at.sidebar.radio[0].options) if at.sidebar.radio else [])
+os.environ["UI_VERSION"] = "new"
 out = {{"first": run()}}
 # ① 소스가 바뀜: 새 화면 파일이 공통 모듈의 새 이름을 쓴다 (다시 불러오지 않으면 옛 모듈에 그 이름이 없음)
 with open(site / "screens" / "common.py", "a", encoding="utf-8") as f:
@@ -272,6 +274,8 @@ out["stale"] = run()
 os.environ["UI_VERSION"] = "old"
 out["old"] = run()
 del os.environ["UI_VERSION"]
+out["default"] = run()
+os.environ["UI_VERSION"] = "new"
 out["new"] = run()
 print(json.dumps(out, ensure_ascii=True))
 """
@@ -285,6 +289,7 @@ print(json.dumps(out, ensure_ascii=True))
         assert got[step][0] == [], (step, got[step][0])
     assert got["reloaded"] == "바뀐 코드"
     assert "코디 보드" in got["first"][1] and "코디 보드" in got["stale"][1] and "코디 보드" in got["new"][1]
+    assert got["default"] == got["old"]
     assert got["old"][1][0] == "홈" and "코디 보드" not in got["old"][1]
 
 

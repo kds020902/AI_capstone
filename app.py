@@ -37,9 +37,9 @@ with sys.__dict__.setdefault("_fit_import_lock", threading.RLock()):
 
     from core.config import get_setting
 
-    # 옛 화면으로 되돌리기 (DEPLOY.md 3-1): 설정 UI_VERSION 이 "old" 면 옛 화면 묶음을 쓴다. 저장소·추천 규칙(core/)은 같이 쓴다.
+    # 옛 화면으로 되돌리기 (DEPLOY.md 3-1): 기본은 옛 화면이며 UI_VERSION="new"로만 개편판을 켠다. 저장소·추천 규칙(core/)은 같이 쓴다.
     # 경로를 screens 를 불러오기 전에 맞추고, 실행 중에 설정이 바뀌었으면 불러온 화면도 바꾼다.
-    OLD_UI = (get_setting("UI_VERSION") or "").strip().lower() == "old"
+    OLD_UI = (get_setting("UI_VERSION") or "").strip().lower() != "new"
     if OLD_UI != (OLD_SCREENS in sys.path):
         if OLD_UI:
             sys.path.insert(0, OLD_SCREENS)
