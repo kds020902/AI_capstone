@@ -534,6 +534,7 @@ def top3_acceptance_rate(user_id):
         return accepted / total
 
 def list_saved_outfits(user_id):
+    """저장한 코디 (최신순). weather_source 가 'board' 면 코디 보드에서 직접 조합해 저장한 코디다."""
     with conn() as c:
         rows = c.execute(
             """
@@ -544,7 +545,9 @@ def list_saved_outfits(user_id):
                 r.pieces_json,
                 rs.purpose,
                 rs.temperature,
-                rs.humidity
+                rs.humidity,
+                r.id AS recommendation_id,
+                rs.weather_source
             FROM saved_outfits s
             JOIN recommendations r ON r.id=s.recommendation_id
             JOIN recommendation_sessions rs ON rs.id=r.session_id
@@ -561,6 +564,22 @@ def list_saved_outfits(user_id):
         d["outfit_text"] = " + ".join(p["name"] for p in pieces)
         out.append(d)
     return out
+
+def list_worn_outfits(user_id):
+    """'실제로 착용함'으로 기록한 코디 (최근에 기록한 순). → [{recommendation_id, worn_at, pieces_json}]"""
+    with conn() as c:
+        rows = c.execute(
+            """
+            SELECT f.recommendation_id, f.updated_at AS worn_at, r.pieces_json
+            FROM feedback f
+            JOIN recommendations r ON r.id=f.recommendation_id
+            JOIN recommendation_sessions rs ON rs.id=r.session_id
+            WHERE f.user_id=? AND rs.user_id=? AND f.worn=1
+            ORDER BY f.updated_at DESC, f.id DESC
+            """,
+            (user_id, user_id),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 def user_kpi_stats(user_id):
     return {

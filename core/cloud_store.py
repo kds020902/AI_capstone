@@ -327,13 +327,43 @@ class CloudStore:
         k = self._kpi()
         return k["accepted_sessions"] / k["sessions"] if k["sessions"] else None
 
+    def _by_id(self, table, cols, ids):
+        """id 목록으로 내 행을 읽는다 (주소가 길어지지 않게 100개씩). → {id: 행}"""
+        ids, out = sorted(set(ids)), {}
+        for i in range(0, len(ids), 100):
+            for r in self._rows(self._t(table).select(cols).in_("id", ids[i:i + 100])):
+                out[r["id"]] = r
+        return out
+
     def list_saved_outfits(self, user_id):
+        """저장한 코디 (최신순). 추천 id 와 날씨 출처(weather_source, 'board' = 코디 보드)는 뷰에 없어 표에서 따로 읽는다
+        (뷰를 바꾸지 않아 schema.sql 을 다시 적용하지 않아도 된다. 모두 내 행만 보이는 RLS 아래)."""
         self._own(user_id)
         rows = self._all(lambda: self._t("saved_outfit_rows")
                          .select("id,saved_at,rank,score,pieces_json,purpose,temperature,humidity", count="exact")
                          .eq("user_id", self.uid), desc=True)
-        return [{**{k: r[k] for k in ("saved_at", "rank", "score", "pieces_json", "purpose", "temperature", "humidity")},
-                 "outfit_text": " + ".join(p["name"] for p in json.loads(r["pieces_json"]))} for r in rows]
+        saved = self._by_id("saved_outfits", "id,recommendation_id", [r["id"] for r in rows])
+        recs = self._by_id("recommendations", "id,session_id", [s["recommendation_id"] for s in saved.values()])
+        sessions = self._by_id("recommendation_sessions", "id,weather_source", [r["session_id"] for r in recs.values()])
+        out = []
+        for r in rows:
+            rid = saved[r["id"]]["recommendation_id"]
+            out.append({**{k: r[k] for k in ("saved_at", "rank", "score", "pieces_json", "purpose", "temperature",
+                                              "humidity")},
+                        "recommendation_id": rid, "weather_source": sessions[recs[rid]["session_id"]]["weather_source"],
+                        "outfit_text": " + ".join(p["name"] for p in json.loads(r["pieces_json"]))})
+        return out
+
+    def list_worn_outfits(self, user_id):
+        """'실제로 착용함'으로 기록한 코디 (최근에 기록한 순, SQLite 판과 같은 값)."""
+        self._own(user_id)
+        worn = self._all(lambda: self._t("feedback").select("id,recommendation_id,updated_at", count="exact")
+                         .eq("user_id", self.uid).eq("worn", 1))
+        recs = self._by_id("recommendations", "id,pieces_json", [f["recommendation_id"] for f in worn])
+        worn.sort(key=lambda f: (f["updated_at"], f["id"]), reverse=True)
+        return [{"recommendation_id": f["recommendation_id"], "worn_at": f["updated_at"],
+                 "pieces_json": recs[f["recommendation_id"]]["pieces_json"]}
+                for f in worn if f["recommendation_id"] in recs]
 
     def user_kpi_stats(self, user_id):
         self._own(user_id)

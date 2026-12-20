@@ -9,6 +9,7 @@ import streamlit as st
 
 from core.colors import COLOR_KO
 from core.eligibility import THERMAL_TYPES
+from core.garment_art import garment_svg
 from core.media import PhotoCache, open_upright, square_jpeg
 from core.taxonomy import MAIN_CATEGORIES, SUBCATEGORIES, main_category_for_subcategory
 from core.tryon import MAX_GARMENTS, space_addresses, tryon_default, tryon_kind, tryon_link, tryon_order, tryon_supported
@@ -28,6 +29,14 @@ THERMAL_FEEDBACK = {None: "응답 안 함", -2: "매우 추움", -1: "약간 추
 
 
 NAV_KEY = "nav_page"     # 사이드바 메뉴(app.py)의 위젯 key. 다른 화면으로 보내는 버튼이 이 값을 바꾼다.
+BOARD_PAGE = "코디 보드"
+BOARD_PENDING = "board_pending"   # 다른 화면이 코디 보드에 넘기는 일: {"ids": [옷 id...], "fill": 빈 칸도 채울지}
+
+
+def send_to_board(item_ids, fill=False):
+    """버튼의 on_click 으로 쓴다: 이 옷들을 코디 보드에 올리고 메뉴를 코디 보드로 바꾼다."""
+    st.session_state[BOARD_PENDING] = {"ids": [int(i) for i in item_ids], "fill": bool(fill)}
+    st.session_state[NAV_KEY] = BOARD_PAGE
 
 
 def go_to_page(label, page, key, primary=False):
@@ -164,6 +173,16 @@ def _tryon_chosen(app, choices):
             st.image(square_photo(app, x.get("image_path")), width="stretch",
                      alt=x["name"] if x.get("image_path") else f"{x['name']} (사진 없음)")
             st.caption(f"**{x['name']}**  \n{x['category']}")
+
+
+def item_picture(app, item):
+    """옷 한 벌의 정사각형 그림: 사진이 있으면 사진, 없으면 옷 종류 모양에 그 옷의 색을 입힌 그림 (st.image 에 넘긴다)."""
+    ref = item.get("image_path")
+    return square_photo(app, ref) if ref else garment_svg(item)
+
+
+def picture_alt(item):
+    return item["name"] if item.get("image_path") else f"{item['name']} (그림)"
 
 
 def square_photo(app, ref):

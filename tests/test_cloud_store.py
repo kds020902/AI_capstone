@@ -17,6 +17,11 @@ def _clean(rows):
     return [{k: v for k, v in r.items() if k not in DROP} for r in rows]
 
 
+def store_pieces(result):
+    import json
+    return json.dumps(result["pieces"], ensure_ascii=False)
+
+
 def _scenario(store, uid):
     """앱에서 일어나는 일을 차례로: 스타터 옷장 → 정리 → 추천·저장·피드백 → 구매 후보 → 사기."""
     out = {}
@@ -76,6 +81,10 @@ def _scenario(store, uid):
     out["sessions"] = store.count_recommendation_sessions(uid)
     out["acceptance"] = store.top3_acceptance_rate(uid)
     out["saved"] = [(s["rank"], s["outfit_text"], s["purpose"]) for s in store.list_saved_outfits(uid)]
+    # 저장 코디는 추천 id·날씨 출처도, 착용 기록은 '실제로 착용함'으로 남긴 코디만 (저장 코디·코디 보드 화면이 씀)
+    out["saved_origin"] = [(s["weather_source"], s["recommendation_id"] == rids[0]) for s in store.list_saved_outfits(uid)]
+    out["worn"] = [(w["recommendation_id"] == rids[0], w["pieces_json"] == store_pieces(rec["results"][0]))
+                   for w in store.list_worn_outfits(uid)]
     logs = store.export_user_logs(uid)
     out["log_columns"] = list(logs.columns)
     out["log_rows"] = [tuple(None if (isinstance(v, float) and v != v) else v
@@ -121,6 +130,7 @@ def test_cloud_store_matches_sqlite(tmp_path, max_rows):
     assert local["bundle_n"] == 3 and local["bundle_again_same"] and local["bundle_empty_n"] == 0
     assert local["edited_marked"] == ["연청 청바지"]
     assert local["sessions"] == 4
+    assert local["saved_origin"] == [("manual", True)] and local["worn"] == [(True, True)]
     for key in local:
         assert remote[key] == local[key], key
     assert len(local["log_rows"]) == 8 and len(local["items"]) == 29        # 둘 다 한도(2줄)보다 많다

@@ -417,7 +417,7 @@ def _pick_diverse(scored, k):
 # ---------------------------------------------------------------- 메인
 def recommend(items, temperature, apparent_temperature, humidity, precipitation, rain, wind_speed,
               purpose, cold_sensitivity, heat_sensitivity, top_k=3, exclude_keys=None, seed=0, later=None,
-              must_include=None):
+              must_include=None, all_results=False):
     """반환: {"results": [...], "warnings": [...], "context": {...}, "n_combos": 후보 코디 수}
 
     seed: 동점 코디의 순서를 정하는 값. 앱은 '사용자-날짜'를 넘겨 날마다 다른 동점 코디가 나오게 한다.
@@ -425,6 +425,7 @@ def recommend(items, temperature, apparent_temperature, humidity, precipitation,
            carry(챙길 겉옷 or None)를 달고 이유에 안내 문구를 넣는다.
     must_include: 이 id의 옷이 들어간 코디만 (사기 전에 맞춰보기). 이때는 조합·'별로' 규칙을 완화하지 않고,
                   후보 코디 목록을 "combo_keys"(옷 id 목록)로도 돌려준다.
+    all_results: 비슷한 코디를 덜어내지 않고 순위대로 모든 후보 (코디 보드가 고른 옷이 든 코디를 찾을 때. 웹의 all 과 같음).
     """
     ctx = _context(temperature, apparent_temperature, rain, purpose, cold_sensitivity, heat_sensitivity, later)
     warnings = []
@@ -445,7 +446,8 @@ def recommend(items, temperature, apparent_temperature, humidity, precipitation,
     out["n_combos"] = len(kept)
     if must_include is not None:
         out["combo_keys"] = sorted(sorted(int(p["id"]) for p in c) for c in kept)
-    out["results"] = _pick_diverse(_rank(kept, ctx, flags, seed), top_k)
+    ranked = _rank(kept, ctx, flags, seed)
+    out["results"] = ranked if all_results else _pick_diverse(ranked, top_k)
     outer_items = [x for x in usable if x["category"] == "아우터"]
     for r in out["results"]:
         r.pop("rank", None)

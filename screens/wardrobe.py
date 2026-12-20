@@ -1,17 +1,21 @@
-"""내 옷장: 옷장 목록(계절 정리·수정·비활성화·삭제), 스타터 옷장, 직접 추가."""
+"""내 옷장: 옷장 한눈에 보기, 옷장 목록(코디로 보내기·계절 정리·수정·비활성화·삭제), 스타터 옷장, 직접 추가."""
 from __future__ import annotations
 
 from datetime import date
 
 import streamlit as st
 
+from core.board import closet_summary
 from core.care import get_care_guide
 from core.colors import COLOR_KO
+from core.garment_art import color_bar_svg
 from core.taxonomy import (
     MAIN_CATEGORIES, SEASONS, current_season, item_seasons, manual_seasons, season_label, seasons_for,
 )
 from screens import direct_add
-from screens.common import edit_item_dialog, gender_ko, info_icon, square_photo, tryon_panel
+from screens.common import (
+    edit_item_dialog, gender_ko, go_to_page, item_picture, picture_alt, send_to_board, tryon_panel,
+)
 
 
 def render(app):
@@ -23,6 +27,7 @@ def render(app):
     tab1, tab2, tab3, *tab_tryon = st.tabs(names)      # 가상 착용 Space 주소가 설정됐을 때만 '한번 입어보기' 탭
     with tab1:
         items = app.active_items(user["id"])
+        _summary(items)
         _season_tidy(app, user, items)
         filtered, filters = _filtered(items)
         if not filtered:
@@ -46,6 +51,27 @@ def render(app):
     for tab in tab_tryon:
         with tab:
             tryon_panel(app, app.active_items(user["id"]))
+
+
+def _summary(items):
+    """옷장 한눈에: 입는 옷의 종류별 벌 수와 색 분포. 이미 읽은 옷장으로만 계산한다 (DB를 더 읽지 않음)."""
+    if not items:
+        st.info("아직 옷이 없어요. '30개 스타터 옷장'으로 한 번에 채우거나 '직접 추가'에서 사진으로 넣어 보세요.")
+        return
+    s = closet_summary(items)
+    with st.container(border=True, key="closet_summary"):
+        with st.container(horizontal=True, gap="large"):      # 칸으로 나누면 휴대폰에서 한 줄에 하나씩 쌓여 목록이 밀린다
+            st.metric("입는 옷", f"{s['total']}벌", width="content")
+            for cat, n in s["categories"]:
+                st.metric(CATEGORY_LABEL.get(cat, cat), f"{n}벌", width="content")
+        st.image(color_bar_svg(s["colors"]), width="stretch", alt="옷장의 색 분포")
+        st.caption("색 · " + " · ".join(f"{COLOR_KO.get(c, '기타')} {n}" for c, n in s["colors"][:6]))
+        with st.container(horizontal=True, gap="small"):
+            go_to_page("코디 보드에서 직접 조합하기", "코디 보드", key="closet_to_board", primary=True)
+            go_to_page("오늘의 추천 받기", "오늘의 추천", key="closet_to_rec")
+
+
+CATEGORY_LABEL = {"아우터": "겉옷"}     # 화면에 보이는 종류 이름 (나머지는 그대로)
 
 
 def _season_tidy(app, user, items):
@@ -142,43 +168,48 @@ def _pager(page, pages):
 
 
 def _item_card(app, user, item):
-    """사진 → 이름 → 종류·두께·계절 한 줄 → 색·비 한 줄 → 세탁·설명 아이콘(누르거나 올리면 내용) → 버튼."""
+    """사진(없으면 옷 그림) → 이름 → 색·종류·두께·계절 한 줄 → [이 옷으로 코디] [관리].
+    카드에는 옷을 '쓰는' 버튼만 두고, 고치고 치우는 일(정보·계절 수정, 비활성화, 삭제)과 세탁·설명은 [관리] 안에 모은다."""
     with st.container(border=True, gap="small"):
-        st.image(square_photo(app, item.get("image_path")), width="stretch",
-                 alt=item["name"] if item.get("image_path") else f"{item['name']} (사진 없음)")
+        st.image(item_picture(app, item), width="stretch", alt=picture_alt(item))
         st.markdown(f"##### {item['name']}")
         seasons = season_label(item_seasons(item)) + (" (직접 지정)" if manual_seasons(item) else "")
-        st.caption(f"{item['category']} / {item.get('subcategory') or '세부분류 없음'} · 두께 {item['warmth']}/5 · {seasons}")
-        color = COLOR_KO.get(item["color"] or "", item["color"] or "-")
-        st.markdown(f"색상 {color} · 비 오는 날 {'괜찮음' if item['rain_ok'] else '피하기'}")
-        tips = []
-        if item.get("material"):
-            care = get_care_guide(item["material"])
-            tips.append((":material/local_laundry_service:", "세탁", f"세탁: {care['text']}  \n({care['source']})"))
-        if item.get("notes"):
-            tips.append((":material/sticky_note_2:", "설명", f"설명: {item['notes']}"))
-        if tips:
-            with st.container(horizontal=True, gap="small"):
-                for icon, label, text in tips:
-                    info_icon(label, text, icon, key=f"tip_{label}_{item['id']}")
+        color = COLOR_KO.get(item["color"] or "", item["color"] or "색 없음")
+        st.caption(f"{color} · {item.get('subcategory') or item['category']} · 두께 {item['warmth']}/5 · {seasons}")
         with st.container(horizontal=True, gap="small"):
-            if st.button("정보 수정", key=f"edit_{item['id']}"):
-                edit_item_dialog(app, item, user["id"])
-            with st.popover("계절 수정"):
-                _season_editor(app, user, item)
-            if st.button("비활성화", key=f"off_{item['id']}", help="넣어 둔 옷이 돼요. 추천에 안 쓰고, 아래 '넣어 둔 옷'에서 다시 꺼낼 수 있어요."):
-                app.store.deactivate_item(item["id"], user["id"])
-                st.rerun()
-            if st.button("삭제", key=f"del_{item['id']}", help="옷장 목록에서 지워요. 이 옷이 든 저장 코디는 그대로 남아요."):
-                app.store.soft_delete_item(item["id"], user["id"])
-                st.rerun()
+            st.button("이 옷으로 코디", key=f"use_{item['id']}", icon=":material/checkroom:",
+                      on_click=send_to_board, args=([item["id"]], True),
+                      help="이 옷을 코디 보드에 올리고, 나머지는 오늘 조건에 맞춰 채워요.")
+            with st.popover("관리", icon=":material/more_horiz:", key=f"manage_{item['id']}"):
+                _manage(app, user, item)
+
+
+def _manage(app, user, item):
+    """[관리] 안: 옷 정보 → 세탁·설명 → 정보 수정 → 계절 수정 → 비활성화·삭제."""
+    st.markdown(f"**{item['name']}**  \n{item['category']} / {item.get('subcategory') or '세부분류 없음'} · "
+                f"비 오는 날 {'괜찮음' if item['rain_ok'] else '피하기'}")
+    if item.get("material"):
+        care = get_care_guide(item["material"])
+        st.caption(f"세탁: {care['text']} ({care['source']})")
+    if item.get("notes"):
+        st.caption(f"설명: {item['notes']}")
+    if st.button("정보 수정", key=f"edit_{item['id']}"):
+        edit_item_dialog(app, item, user["id"])
+    _season_editor(app, user, item)
+    with st.container(horizontal=True, gap="small"):
+        if st.button("비활성화", key=f"off_{item['id']}", help="넣어 둔 옷이 돼요. 추천에 안 쓰고, 아래 '넣어 둔 옷'에서 다시 꺼낼 수 있어요."):
+            app.store.deactivate_item(item["id"], user["id"])
+            st.rerun()
+        if st.button("삭제", key=f"del_{item['id']}", help="옷장 목록에서 지워요. 이 옷이 든 저장 코디는 그대로 남아요."):
+            app.store.soft_delete_item(item["id"], user["id"])
+            st.rerun()
 
 
 def _season_editor(app, user, item):
     auto = seasons_for(item.get("subcategory"))
     picked = st.multiselect("입는 계절", SEASONS, default=item_seasons(item), key=f"season_{item['id']}",
                             help=f"자동: {season_label(auto)} (옷 종류 기준). 전부 지우고 저장하면 자동으로 돌아가요.")
-    if st.button("저장", key=f"season_save_{item['id']}"):
+    if st.button("계절 저장", key=f"season_save_{item['id']}"):
         app.store.update_item_seasons(item["id"], user["id"], None if picked == auto else picked)
         st.rerun()
 

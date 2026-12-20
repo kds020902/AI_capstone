@@ -43,7 +43,7 @@
 |---|---|
 | `app.py` | 설정 읽기, 저장소 선택(로컬/클라우드), 사이드바, 메뉴 → 화면 연결 (약 100줄) |
 | `screens/context.py` | 한 번 그릴 때 쓰는 `App`: 저장소·사진 저장소·설정, 그번에만 쓰는 캐시(사용자 1번·옷장 1번 읽기), 목록용 작은 사진. 저장소를 감싸 옷장·체질을 바꾸는 함수(`WARDROBE_CHANGES`)를 부르면 성공·실패와 상관없이 지난 추천을 비운다(실패·응답 유실로 실제로 바뀌었는지 모를 때도). 세션마다 다른 값은 모듈 전역에 두지 않는다 (사용자끼리 섞임 방지) |
-| `screens/*.py` | 화면마다 하나: `login`, `home`, `profile`, `wardrobe`, `direct_add`, `recommend`, `shopping`, `saved`, `kpi`, 공통 위젯 `common` (한번 입어보기 탭 내용과 사진으로 고르는 창 `tryon_picker`(확정 선택은 세션 `tryon_pick_<옷 목록 해시>`, 창 안의 임시 선택은 `tryon_draft`, 정사각형 작은 사진은 `core/media.square_jpeg`)·정보 수정 창·AI 후보 고르기, 다른 메뉴로 보내는 버튼 `go_to_page`(사이드바 메뉴 key `nav_page`), 알림 `toast`: `duration` 인자가 없는 Streamlit에서는 생략). 글자 크기·여백·버튼·안내 상자·색 기준은 `docs/ui-guide.md`, 테마 색은 `.streamlit/config.toml`(밝은·어두운 모드), 로고는 `assets/fit_logo.png`(사이드바 `st.logo`·로그인 화면)·`assets/fit_icon.png`(탭 아이콘·접힌 사이드바) |
+| `screens/*.py` | 화면마다 하나: `login`, `home`(메뉴 이름 '이용 안내'), `profile`, `wardrobe`, `direct_add`, `board`(코디 보드), `recommend`, `shopping`, `saved`, `kpi`, 공통 위젯 `common` (한번 입어보기 탭 내용과 사진으로 고르는 창 `tryon_picker`(확정 선택은 세션 `tryon_pick_<옷 목록 해시>`, 창 안의 임시 선택은 `tryon_draft`, 정사각형 작은 사진은 `core/media.square_jpeg`)·정보 수정 창·AI 후보 고르기, 다른 메뉴로 보내는 버튼 `go_to_page`(사이드바 메뉴 key `nav_page`), 알림 `toast`: `duration` 인자가 없는 Streamlit에서는 생략). 글자 크기·여백·버튼·안내 상자·색 기준은 `docs/ui-guide.md`, 테마 색은 `.streamlit/config.toml`(밝은·어두운 모드), 로고는 `assets/fit_logo.png`(사이드바 `st.logo`·로그인 화면)·`assets/fit_icon.png`(탭 아이콘·접힌 사이드바) |
 | `core/config.py` | 설정 읽기(환경 변수 → Streamlit Secrets), 서비스 키 거부, 반쪽 설정(URL·키 중 하나만)·Secrets 형식 오류는 로컬 모드로 넘어가지 않고 멈춤(문구에 설정값 없음). '파일 없음'은 새 Streamlit은 `error_id`로만, 옛 Streamlit(1.40~)은 `FileNotFoundError` + 알려진 문구 시작으로만 판단. 옛 Streamlit이 읽기 실패를 화면에 먼저 띄우는 오류 원문(설정값이 섞일 수 있음)은 읽는 동안만 끔, Supabase 주소 정리 |
 | `core/cloud_auth.py` | 가입·로그인·세션·로그아웃, 오류 문구 변환 |
 | `core/db.py` / `core/cloud_store.py` | 같은 함수 이름의 두 저장소: SQLite / Supabase. 화면 코드는 `store.함수()`만 부른다. 여러 벌 한 번에 넣기 `create_wardrobe_items`(Supabase는 insert 1번), 저장 후 고치기 `update_wardrobe_item`(지운 옷 제외) |
@@ -52,6 +52,8 @@
 | `core/batch_add.py` | 직접 추가(사진 여러 장) 계산: 10장 제한, 끝과 처음이 이어진 이동, 다음 확인 안 한 사진, 겹치지 않는 자동 이름. 화면 상태(확인 카드)는 `st.session_state.ba_cards`에 두고, 안 보이는 카드의 입력값은 카드에 따로 보관한다 (Streamlit은 화면에 없는 위젯 값을 지움) |
 | `core/eligibility.py` | 온도 세 가지(실제 체감·추천 기준·두께 취향), 체감 성향 5단계 표(앱 프로필·시험·웹 체험판이 같이 씀), 옷 하나의 후보 자격(절대 금지 / 목적 완화 / 기온 완화), 젖음 부담(사용자 체크 우선). 추천·구매 판정이 같이 쓰고, 계절 계산도 같은 기온 비교를 씀 |
 | `core/recommender.py`, `core/taxonomy.py`, `data/clothing_taxonomy.csv` | 추천 단계(정상 → 목적 완화 → 기온 완화 → 둘 다, 코디가 나오는 첫 단계), 점수·순위(0.02 칸 → 색 → 점수 → FNV-1a 고정 순서), 42종 규칙표(착용 범위, 절대 금지·완화 목적, 젖음 부담, 비를 막는 겉옷), 겹쳐 입기·평소 피하는 조합, 계절 계산 |
+| `core/board.py` | 코디 보드 계산: 고른 옷이 있는 종류에는 고른 옷만 남긴 목록으로 `recommend(..., all_results=True)`를 불러 고른 옷이 모두 든 첫 코디를 고름(점수·순위는 규칙 그대로). 못 만든 이유·주의 문구(고른 옷 기준), 칸 배치, 착용 기록 세기, 옷장 요약 |
+| `core/garment_art.py` | 사진 없는 옷의 그림: 42종 모양에 옷 색을 입힌 정사각형 SVG (`st.image`에 그대로), 색 분포 띠 |
 | `core/shopping.py` | 사기 전에 맞춰보기. 후보 없는 기준 점수(`baseline`)는 같은 옷장·체질이면 후보끼리 같이 쓰고(앱은 캐시), 후보가 든 코디는 후보 자리만 후보로 좁혀 만든다(전부 만든 뒤 거르는 것과 같은 조합·순서, 웹 체험판도 같음) |
 | `core/vision.py` | 분류 모델 불러오기·분류, 대표색 |
 | `core/weather.py` | Open-Meteo 호출, 귀가 전 최저 기온 |
@@ -62,6 +64,7 @@
 | `scripts/` | 데이터 받기·학습(`open_datasets.py`, `prepare_dataset.py`, `train_classifier.py`), 웹 체험판 만들기(`build_web.py`), Supabase 점검·이전 |
 | `notebooks/` | Colab 노트북: 앱 실행(`COLAB_RUN.ipynb`), CatVTON 가상 착용 시험(`CATVTON_TEST.ipynb`) |
 | `web/` | 웹 체험판 (`src/closet.js` 추천 규칙·후보 자격, `src/closetnet.js` 분류 모델 계산). 규칙 숫자는 `build_web.py`가 파이썬 소스에서 뽑아 넣는다 |
+| `OLD_COSET/streamlit/` | 옷장 중심 개편(2026-12-20) 전의 화면 묶음(`screens/`, `assets/`) 그대로. 설정 `UI_VERSION=old`면 `app.py`가 이 묶음을 쓴다 (저장소·규칙 `core/`는 같이 씀) |
 | `tests/` | 자동 시험 (`docs/test-plan.md`) |
 
 ## 4. 데이터베이스 (Supabase PostgreSQL)
@@ -203,6 +206,7 @@ erDiagram
 | 〃 | `SUPABASE_KEY` | 공개 키 |
 | 〃 | `TRYON_SPACE_URL` | (선택) 가상 착용 Space 페이지 주소 |
 | 〃 | `WEB_TRIAL_URL` | (선택) 웹 체험판 주소 |
+| 〃 | `UI_VERSION` | (선택) `old`면 옷장 중심 개편 전 화면으로 연다. 지우면 새 화면 |
 | Space Variables | `ALLOWED_GARMENT_HOSTS`, `TRYON_SEC_PER_STEP`, `TRYON_SIZE` | 허용 호스트, GPU 예약 계산값, 처리 해상도 |
 
 `SUPABASE_URL`·`SUPABASE_KEY`가 없으면 로컬 모드(로그인 없음, SQLite)로 동작한다.

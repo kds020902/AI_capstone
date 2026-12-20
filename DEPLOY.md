@@ -117,6 +117,18 @@ python scripts/migrate_to_supabase.py --user-id 1 --email me@example.com
 4. **Deploy**. 첫 설치(PyTorch CPU 포함)에 몇 분 걸립니다.
 5. Supabase **Authentication → URL Configuration → Site URL** 에 앱 주소를 넣어 둡니다 (인증 메일을 쓸 때 필요).
 
+### 3-1. 옛 화면으로 되돌리기
+
+2026-12-20에 화면을 옷장 중심으로 바꿨습니다 (내 옷장이 첫 화면, 코디 보드 추가). 문제가 있으면 코드를 되돌리지 않고 화면만 예전으로 돌릴 수 있습니다.
+
+1. Streamlit Community Cloud → 앱 → **Settings → Secrets** 에 한 줄 추가: `UI_VERSION = "old"` → Save (앱이 다시 시작됩니다).
+2. 메뉴가 `홈 → 프로필 → 내 옷장 → 오늘의 추천 → 사기 전에 맞춰보기 → 저장 코디` 로 돌아오면 된 것입니다. 로컬에서는 환경 변수 `UI_VERSION=old` 로 실행합니다.
+3. 새 화면으로 돌아가려면 그 줄을 지웁니다.
+
+- 옛 화면 묶음은 `OLD_COSET/streamlit/` 에 개편 전 그대로 있습니다. 데이터(DB·사진)와 추천 규칙은 두 화면이 같이 쓰므로, 새 화면에서 저장한 코디도 옛 화면의 저장 코디에 보입니다 (옛 화면에서는 코디 보드에서 만든 코디도 '추천 1위'로 표시됩니다).
+- 이번 변경은 표·뷰·DB 함수를 바꾸지 않아 `schema.sql` 을 다시 적용하지 않아도 됩니다.
+- 코드까지 되돌리려면 이 변경의 커밋을 `git revert` 합니다 (개편 전 커밋: `49318e7`).
+
 비밀 값은 이 Secrets 화면과 Supabase·Hugging Face 설정 화면에만 넣습니다. 저장소에는 예시 파일만 있고, `.streamlit/secrets.toml` 은 `.gitignore` 에 들어 있습니다.
 
 ---
@@ -172,4 +184,5 @@ python scripts/migrate_to_supabase.py --user-id 1 --email me@example.com
 | 내 옷장에 '한번 입어보기' 탭이 안 보임 | Secrets 에 `TRYON_SPACE_URL` 이 있는지 (탭에서 고를 수 있는 옷은 상의·하의·원피스·아우터, 신발 미지원) |
 | 가상 착용 창에 "허용하지 않은 주소" | Space 변수 `ALLOWED_GARMENT_HOSTS` 가 내 Supabase 호스트와 같은지 |
 | 앱 안 창에서 카메라가 안 켜짐 | 브라우저가 겹친 창의 카메라를 막을 수 있음 → "새 창에서 열기" 또는 사진 올리기 사용 |
+| 화면 개편 뒤 문제가 생겨 예전 화면이 필요함 | Secrets 에 `UI_VERSION = "old"` (3-1) |
 | 앱 설치가 PyTorch 에서 실패 | Advanced settings 의 Python 이 3.11~3.13 인지 (3.12 권장) |
